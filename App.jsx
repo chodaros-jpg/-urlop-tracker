@@ -21,7 +21,7 @@ function nMonthsAhead(n) {
   return d.toISOString().split("T")[0];
 }
 
-const emptyForm = { od: "", do: "", opis: "", godz: "", status: "✅ Zatwierdzone" };
+const emptyForm = { od: "", do: "", opis: "", godz: "", status: "✅ Zatwierdzone", pozaCelem: false };
 
 // ── "Add to Google Calendar" link (no login, no setup) ─────
 function addDays(iso, n) {
@@ -56,6 +56,10 @@ export default function App() {
   const [view, setView]         = useState("home");
   const [syncMsg, setSyncMsg]   = useState("");
   const [saving, setSaving]     = useState(false);
+  // Optional per-user booking target, e.g. { godz: 117, do: "2027-08-01" }. Hidden when not set.
+  const [cel, setCel]           = useState(null);
+  const [editCel, setEditCel]   = useState(false);
+  const [tempCel, setTempCel]   = useState({ godz: "", do: "" });
 
   useEffect(() => {
     (async () => {
@@ -67,6 +71,7 @@ export default function App() {
           setUnit(d.unit === "d" ? "d" : "h");
           setTempPula(String(d.pula ?? 200));
           setWpisy(d.wpisy ?? []);
+          if (d.cel && Number(d.cel.godz) > 0 && d.cel.do) setCel({ godz: Number(d.cel.godz), do: d.cel.do });
         }
         setLoaded(true);
       } catch {
@@ -78,8 +83,8 @@ export default function App() {
 
   useEffect(() => {
     if (!loaded) return;
-    window.storage.set(STORAGE_KEY, JSON.stringify({ pula, wpisy, unit })).catch(() => {});
-  }, [pula, wpisy, unit, loaded]);
+    window.storage.set(STORAGE_KEY, JSON.stringify(cel ? { pula, wpisy, unit, cel } : { pula, wpisy, unit })).catch(() => {});
+  }, [pula, wpisy, unit, cel, loaded]);
 
   const zatwierdzone = wpisy.filter(w => w.status === "✅ Zatwierdzone");
   const wykorzystane = zatwierdzone.reduce((s, w) => s + Number(w.godz || 0), 0);
@@ -90,10 +95,33 @@ export default function App() {
   const u            = unit === "d" ? "d" : "h";
   const fmt          = n => (n % 1 === 0 ? n : n.toFixed(1));
 
+  // Booking target: approved + pending entries count, rejected and "outside target" entries do not.
+  const doCelu       = wpisy.filter(w => w.status !== "❌ Odrzucone" && !w.pozaCelem);
+  const celBooked    = doCelu.reduce((s, w) => s + Number(w.godz || 0), 0);
+  const celPending   = doCelu.filter(w => w.status === "⏳ Oczekuje").reduce((s, w) => s + Number(w.godz || 0), 0);
+  const celMissing   = cel ? Math.max(0, cel.godz - celBooked) : 0;
+  const celDaysLeft  = cel ? Math.ceil((new Date(cel.do + "T23:59:59") - new Date()) / 86400000) : 0;
+  const celPct       = cel ? Math.min(100, (celBooked / cel.godz) * 100) : 0;
+  const celColor     = !cel ? "#10b981" : celMissing === 0 ? "#10b981" : celDaysLeft <= 30 ? "#ef4444" : "#f59e0b";
+
+  function otworzCel() {
+    setTempCel(cel ? { godz: String(cel.godz), do: cel.do } : { godz: "", do: "" });
+    setEditCel(true);
+  }
+  function zapiszCel() {
+    const g = parseFloat(tempCel.godz);
+    if (!isNaN(g) && g > 0 && tempCel.do) setCel({ godz: g, do: tempCel.do });
+    setEditCel(false);
+  }
+  function usunCel() {
+    setCel(null);
+    setEditCel(false);
+  }
+
   function otworzForm(wpis = null) {
     if (wpis) {
       setEditId(wpis.id);
-      setForm({ od: wpis.od, do: wpis.do, opis: wpis.opis, godz: String(wpis.godz), status: wpis.status });
+      setForm({ od: wpis.od, do: wpis.do, opis: wpis.opis, godz: String(wpis.godz), status: wpis.status, pozaCelem: !!wpis.pozaCelem });
     } else {
       setEditId(null);
       setForm(emptyForm);
@@ -106,6 +134,7 @@ export default function App() {
     if (!form.godz || isNaN(g) || g <= 0) return;
     setSaving(true);
     const entry = { ...form, godz: g, id: editId || Date.now() };
+    if (!entry.pozaCelem) delete entry.pozaCelem;
     if (editId) setWpisy(w => w.map(x => x.id === editId ? entry : x));
     else        setWpisy(w => [...w, entry]);
     setSaving(false);
@@ -174,6 +203,7 @@ export default function App() {
                   <button onClick={e => { e.stopPropagation(); zatwierdzPule(); }} style={{ background: "#38bdf8", border: "none", borderRadius: 8, padding: "7px 10px", color: "#0f172a", fontWeight: 800, cursor: "pointer" }}>✓</button>
                 </div>
                 <div style={{ fontSize: 10, color: "#64748b", marginTop: 6, lineHeight: 1.3 }}>{t("unitHint")}</div>
+                {!cel && <button onClick={() => { setEditPula(false); otworzCel(); }} style={{ marginTop: 8, background: "none", border: "none", padding: 0, color: "#38bdf8", fontSize: 11, fontWeight: 700, cursor: "pointer" }}>{t("targetSet")}</button>}
                 </div>
               ) : (
                 <div style={{ fontSize: 32, fontWeight: 800, color: "#38bdf8" }}>{pula}<span style={{ fontSize: 13, color: "#64748b", fontWeight: 400 }}> {u}</span></div>
@@ -184,6 +214,40 @@ export default function App() {
               <div style={{ fontSize: 32, fontWeight: 800, color: "#f59e0b" }}>{fmt(wykorzystane)}<span style={{ fontSize: 13, color: "#64748b", fontWeight: 400 }}> {u}</span></div>
             </div>
           </div>
+
+          {(cel || editCel) && (
+            <div onClick={() => { if (!editCel) otworzCel(); }} style={{ background: "rgba(255,255,255,0.04)", border: `1px solid ${celColor}55`, borderRadius: 18, padding: "16px 18px", marginBottom: 14, cursor: editCel ? "default" : "pointer" }}>
+              {editCel ? (
+                <div>
+                  <div style={{ fontSize: 10, letterSpacing: 2, color: "#64748b", textTransform: "uppercase", marginBottom: 10 }}>{t("targetEdit")}</div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 10 }}>
+                    <div><label style={lbl}>{t("targetAmount", u)}</label><input type="number" min="0.5" step="0.5" value={tempCel.godz} onChange={e => setTempCel(x => ({ ...x, godz: e.target.value }))} style={inp}/></div>
+                    <div><label style={lbl}>{t("targetDeadline")}</label><input type="date" value={tempCel.do} onChange={e => setTempCel(x => ({ ...x, do: e.target.value }))} style={inp}/></div>
+                  </div>
+                  <div style={{ fontSize: 10, color: "#64748b", marginBottom: 10, lineHeight: 1.3 }}>{t("targetHint")}</div>
+                  <div style={{ display: "flex", gap: 8 }}>
+                    {cel && <button onClick={usunCel} style={{ flex: 1, padding: 10, border: "1px solid rgba(239,68,68,0.4)", borderRadius: 12, background: "transparent", color: "#ef4444", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>{t("targetRemove")}</button>}
+                    <button onClick={() => setEditCel(false)} style={{ flex: 1, padding: 10, border: "1px solid rgba(255,255,255,0.1)", borderRadius: 12, background: "transparent", color: "#64748b", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>{t("cancel")}</button>
+                    <button onClick={zapiszCel} style={{ flex: 1, padding: 10, border: "none", borderRadius: 12, background: "#38bdf8", color: "#0f172a", fontSize: 13, fontWeight: 800, cursor: "pointer" }}>{t("save")}</button>
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 10 }}>
+                    <span style={{ fontSize: 10, letterSpacing: 2, color: "#64748b", textTransform: "uppercase" }}>{t("targetTitle", formatDate(cel.do))}</span>
+                    <span style={{ fontSize: 18, fontWeight: 800, color: celColor }}>{fmt(celBooked)} / {fmt(cel.godz)} {u}</span>
+                  </div>
+                  <div style={{ height: 10, background: "rgba(255,255,255,0.08)", borderRadius: 99, overflow: "hidden" }}>
+                    <div style={{ height: "100%", width: `${celPct}%`, background: celColor, borderRadius: 99, transition: "width 0.7s ease" }}/>
+                  </div>
+                  <div style={{ marginTop: 8, fontSize: 12, color: "#94a3b8" }}>
+                    {celMissing === 0 ? t("targetDone") : celDaysLeft < 0 ? t("targetPast", fmt(celMissing), u) : t("targetMissing", fmt(celMissing), u, celDaysLeft)}
+                    {celPending > 0 && <span style={{ color: "#64748b" }}> · {t("targetPending", fmt(celPending), u)}</span>}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           <div style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.06)", borderRadius: 18, padding: "16px 18px", marginBottom: 14 }}>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#64748b", marginBottom: 10 }}>
@@ -234,7 +298,10 @@ export default function App() {
                       <div style={{ fontSize: 22, fontWeight: 800, color: "#f59e0b", flexShrink: 0 }}>{w.godz}{u}</div>
                     </div>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <span style={{ background: sc.bg, color: sc.text, borderRadius: 8, padding: "4px 10px", fontSize: 11, fontWeight: 600 }}>{tStatus(w.status)}</span>
+                      <span style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                        <span style={{ background: sc.bg, color: sc.text, borderRadius: 8, padding: "4px 10px", fontSize: 11, fontWeight: 600 }}>{tStatus(w.status)}</span>
+                        {cel && w.pozaCelem && <span style={{ fontSize: 11, color: "#64748b" }}>{t("outsideTargetShort")}</span>}
+                      </span>
                       <div style={{ display: "flex", gap: 8 }}>
                         {w.od && <a href={gcalLink(w, unit)} target="_blank" rel="noopener noreferrer" title={t("addToCalendar")} style={{ background: "rgba(66,133,244,0.15)", borderRadius: 10, padding: "8px 12px", color: "#93c5fd", fontSize: 14, textDecoration: "none" }}>📅</a>}
                         <button onClick={() => otworzForm(w)} style={{ background: "rgba(56,189,248,0.15)", border: "none", borderRadius: 10, padding: "8px 14px", color: "#38bdf8", cursor: "pointer", fontSize: 14 }}>✏️</button>
@@ -271,6 +338,13 @@ export default function App() {
               <label style={lbl}>{t("description")}</label>
               <input type="text" placeholder={t("descriptionPlaceholder")} value={form.opis} onChange={e => setForm(x => ({ ...x, opis: e.target.value }))} style={inp}/>
             </div>
+
+            {cel && (
+              <label style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 16, fontSize: 13, color: "#94a3b8", cursor: "pointer" }}>
+                <input type="checkbox" checked={!!form.pozaCelem} onChange={e => setForm(x => ({ ...x, pozaCelem: e.target.checked }))} style={{ width: 18, height: 18 }}/>
+                {t("outsideTarget")}
+              </label>
+            )}
 
             <div style={{ marginBottom: 24 }}>
               <label style={lbl}>{t("status")}</label>

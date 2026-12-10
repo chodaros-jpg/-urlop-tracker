@@ -55,6 +55,20 @@ const T = {
     exportError: "eksport nie udał się: ",
     logout: "Wyloguj",
     missingConfig: "Brak konfiguracji Supabase. Ustaw zmienne VITE_SUPABASE_URL i VITE_SUPABASE_ANON_KEY w Vercelu i zrób redeploy.",
+    // booking target
+    targetSet: "🎯 Ustaw cel rezerwacji",
+    targetEdit: "🎯 Cel rezerwacji",
+    targetAmount: u => u === "d" ? "Ile dni" : "Ile godzin",
+    targetDeadline: "Do kiedy",
+    targetHint: "Liczą się wpisy zatwierdzone i oczekujące. Odrzucone i oznaczone „nie licz do celu” się nie liczą.",
+    targetRemove: "Usuń cel",
+    targetTitle: d => `Zarezerwowane do ${d}`,
+    targetDone: "✅ Cel osiągnięty",
+    targetMissing: (n, u, days) => `Brakuje ${n} ${u === "d" ? "dni" : "h"} · zostało ${days} ${days === 1 ? "dzień" : "dni"}`,
+    targetPast: (n, u) => `⚠️ Termin minął, brakuje ${n} ${u === "d" ? "dni" : "h"}`,
+    targetPending: (n, u) => `w tym oczekujące: ${n} ${u === "d" ? "dni" : "h"}`,
+    outsideTarget: "Nie licz do celu rezerwacji (np. przerwa świąteczna firmy)",
+    outsideTargetShort: "poza celem",
   },
   en: {
     appName: "Holiday",
@@ -108,6 +122,19 @@ const T = {
     exportError: "export failed: ",
     logout: "Log out",
     missingConfig: "Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in Vercel and redeploy.",
+    targetSet: "🎯 Set booking target",
+    targetEdit: "🎯 Booking target",
+    targetAmount: u => u === "d" ? "Days" : "Hours",
+    targetDeadline: "Deadline",
+    targetHint: "Approved and pending entries count. Rejected entries and ones marked “don't count” do not.",
+    targetRemove: "Remove target",
+    targetTitle: d => `Booked by ${d}`,
+    targetDone: "✅ Target reached",
+    targetMissing: (n, u, days) => `${n} ${u === "d" ? "days" : "h"} missing · ${days} ${days === 1 ? "day" : "days"} left`,
+    targetPast: (n, u) => `⚠️ Deadline passed, ${n} ${u === "d" ? "days" : "h"} missing`,
+    targetPending: (n, u) => `pending: ${n} ${u === "d" ? "days" : "h"}`,
+    outsideTarget: "Don't count towards booking target (e.g. company Christmas shutdown)",
+    outsideTargetShort: "not counted",
   },
 };
 
@@ -131,9 +158,9 @@ export function setLang(lang) {
   document.documentElement.lang = current;
 }
 
-export function t(key, arg, arg2) {
+export function t(key, ...args) {
   const v = T[current][key] ?? T.pl[key] ?? key;
-  return typeof v === "function" ? v(arg, arg2) : v;
+  return typeof v === "function" ? v(...args) : v;
 }
 
 export const tStatus = s => T[current].statuses[s] || s;

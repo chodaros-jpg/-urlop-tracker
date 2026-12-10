@@ -33,6 +33,7 @@ Supabase → Authentication → URL Configuration → Site URL = adres z Vercela
 - 📊 Podsumowanie z kółkiem postępu
 - 📋 Lista wpisów urlopowych
 - 📅 Przycisk „Dodaj do Google Calendar” przy wpisie (otwiera gotowe wydarzenie)
+- 🎯 Opcjonalny cel rezerwacji (np. 117h do 01.08), ustawiany osobno dla każdego użytkownika w edycji puli. Liczą się wpisy zatwierdzone i oczekujące; wpis można oznaczyć „nie licz do celu” (np. przerwa świąteczna firmy)
 - 💾 Eksport danych do pliku JSON
 - 💾 Dane zapisywane w Supabase (logowanie linkiem na email), przetrwają czyszczenie przeglądarki
 - 📱 W pełni mobilna
