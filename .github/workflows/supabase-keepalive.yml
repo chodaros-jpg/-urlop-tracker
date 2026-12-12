@@ -20,6 +20,7 @@ jobs:
           SUPABASE_KEY: sb_publishable_W0RfRBcZ960QIKLv7dVVIQ_3TJaLpyv
         run: |
           curl --fail-with-body --silent --show-error --max-time 30 \
+            --retry 3 --retry-delay 30 --retry-all-errors \
             -X POST "$SUPABASE_URL/rest/v1/rpc/keepalive" \
             -H "apikey: $SUPABASE_KEY" \
             -H "Content-Type: application/json" \
